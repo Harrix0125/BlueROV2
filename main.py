@@ -1,41 +1,51 @@
 import numpy as np
 import matplotlib.pyplot as plt
-import casadi as cas
 import time
 from mpl_toolkits.mplot3d import Axes3D
 
-# --- IMPORTS ---
-from nmpc_solver import NMPC_solver
+from nmpc_solver_acados import Acados_Solver_Wrapper
 from nmpc_params import NMPC_params as MPCC
 from utils import robot_plant_step  
 
 def simulation():
-    solver = NMPC_solver()
+    # Initialize the new Acados solver
+    # This will trigger code generation and compilation (takes time once)
+    print("Compiling Acados Solver...")
+    solver = Acados_Solver_Wrapper()
+    print("Compilation Complete.")
 
     state_now = np.zeros(12)
+    state_now[2] = 0.5
 
     state_target = np.zeros(12)
-    state_target[0] = -3.0
-    state_target[1] = -1.0
-    state_target[2] = 2.0
-    state_target[5] = 1.5
+
+    state_target_1 = np.zeros(12)
+    state_target_1[0] = 2.0
+    state_target_1[1] = -2.0
+    state_target_1[2] = 5
+    state_target_1[5] = 0
+
+    state_target_2 = np.zeros(12)
+    state_target_2[0] = -4.0
+    state_target_2[1] = -5.0
+    state_target_2[2] = 2.0
+    state_target_2[5] = 0
+
 
     # Storage
     traj_x, traj_y, traj_z = [], [], []
-    thrust_history = []
+    thrust_history = []   
     t0 = time.time()
-    t_sum = 0
-    t_simulation = 5 #sec
+    t_simulation = 10 #sec
     steps_tot = int(t_simulation /  MPCC.T_s)
-
-    for i in range(steps_tot): # 5 seconds
-        t_prec = time.time()
-        
+    round = 1
+    state_target = state_target_1
+    for i in range(steps_tot): 
+        # Solve
         u_optimal = solver.solve(state_now, state_target)
         
-        
+        # Plant Step
         state_now = robot_plant_step(state_now, u_optimal, MPCC.T_s)
-
 
         traj_x.append(state_now[0])
         traj_y.append(state_now[1])
@@ -43,44 +53,67 @@ def simulation():
         thrust_history.append(u_optimal)
         
         dist = np.linalg.norm(state_now[:3] - state_target[:3])
-        time_irl = i*MPCC.T_s
-        #t = time.time()
-        #t_diff = t - t_prec
-        #print("at time " + str(time_irl) + "s last step of " + str(MPCC.T_s) + "s did cost" + str(t_diff))
-        #t_sum += t_diff
-        if dist < 0.05:
+        
+        if dist < 0.05 and round == 2:
             print(f"Target Reached at step {i}!")
             break
+        elif dist < 0.05 and round == 1:
+            print(f"First Target Reached at step {i}, setting new target.")
+            state_target = state_target_2
+            round += 1
 
     # 3. Plotting
     t_end = time.time()
-    t_sum = t_end- t0
-    print(str(t_sum) + "s is the total computational time!")
+    t_sum = t_end - t0
+    print(f"{t_sum:.4f}s is the total computational time!")
+    
     print("Plotting results...")
     thrust_history = np.array(thrust_history)
     
-    fig = plt.figure(figsize=(12, 5))
+    fig = plt.figure(figsize=(15, 7))
     
-    # Trajectory Plot
+# --- Trajectory Plot ---
     ax1 = fig.add_subplot(121, projection='3d')
-    ax1.plot(traj_x, traj_y, traj_z, label='Path')
-    ax1.scatter(state_target[0], state_target[1], state_target[2], c='r', marker='x', s=50, label='Target')
-    ax1.set_title('3D Path')
-    ax1.invert_zaxis()
+    ax1.plot(traj_x, traj_y, traj_z, label='Path', linewidth=2)
+    
+    # Add Start and End markers to see the full context
+    ax1.scatter(traj_x[0], traj_y[0], traj_z[0], c='g', marker='o', s=50, label='Start')
+    ax1.scatter(state_target_1[0], state_target_1[1], state_target_1[2], c='b', marker='x', s=50, label='Target')
+    ax1.scatter(state_target_2[0], state_target_2[1], state_target_2[2], c='r', marker='x', s=50, label='Target 2')
+    
+    ax1.set_title('3D Path (NED Frame)')
+    ax1.set_xlabel('X [m]')
+    ax1.set_ylabel('Y [m]')
+    ax1.set_zlabel('Z [m]')
+    ax1.invert_zaxis() # standard for underwater vehicles (Depth is positive)
+    
+    # 2. FIX 3D ASPECT RATIO (Crucial for realism)
+    # This forces the 3D box to have equal visual dimensions
+    xyz_limits = np.array([ax1.get_xlim(), ax1.get_ylim(), ax1.get_zlim()])
+    xyz_range = np.ptp(xyz_limits, axis=1)
+    ax1.set_box_aspect(xyz_range) 
+    
     ax1.legend()
     
-    # Thruster Plot
+    # --- Thruster Plot ---
     ax2 = fig.add_subplot(122)
-    for t in range(thrust_history.shape[1]):
-        ax2.plot(thrust_history[:, t], label=f'T{t+1}')
-    ax2.set_title('Thruster Forces (N)')
-    ax2.grid(True)
+    time_axis = np.arange(thrust_history.shape[0]) * MPCC.T_s
     
+    for t in range(thrust_history.shape[1]):
+        ax2.plot(time_axis, thrust_history[:, t], label=f'T{t+1}')
+        
+    ax2.set_title('Thruster Forces')
+    ax2.set_xlabel('Time (s)')
+    ax2.set_ylabel('Force (N)')
+    ax2.grid(True, linestyle='--', alpha=0.7)
+    
+    # 3. MOVE LEGEND OUTSIDE
+    # This places the legend outside the box so it doesn't cover the data
+    ax2.legend(bbox_to_anchor=(1.05, 1), loc='upper left', borderaxespad=0.)
+    
+    # Adjust layout to make room for the external legend
     plt.tight_layout()
     plt.show()
-
-
-
 
 if __name__ == "__main__":
     simulation()

@@ -2,8 +2,8 @@ import numpy as np
 import casadi as cas
 
 class NMPC_params:
-    N = 35              # Prediction horizon (steps)
-    T_s = 0.06          # Time step (seconds) - 20Hz is standard for underwater
+    N = 300             # Prediction horizon (steps)
+    T_s = 0.02          # Time step (seconds) - 20Hz is standard for underwater
     
     m = 11.5            # mass [kg]
     W = 112.8           # weight [N]
@@ -93,27 +93,27 @@ class NMPC_params:
     
     # Tuning Weights
     # Position Errors [x, y, z, phi, theta, psi]
-    pos_coef = 9.0
+    pos_coef = 5.0
     angle_coef = 0.0
     Q_POS = [pos_coef, pos_coef, pos_coef, angle_coef, angle_coef, angle_coef] 
     
     # Velocity Errors [u, v, w, p, q, r]
-    vel_coef = 0.1
-    angV_coef = 0.1
+    vel_coef = 2
+    angV_coef = 2
     Q_VEL = [vel_coef, vel_coef, vel_coef, angV_coef, angV_coef, angV_coef]
     
     # Control Effort (Minimize energy)
-    R_THRUST = 0.04
+    R_THRUST = 0.02
     Q_diag = Q_POS + Q_VEL
     Q = cas.diag(Q_diag)
 
     #   Weights at time = N
     pos_N = 500.0
-    angle_N = 5.0
+    angle_N = 1.0
     Q_POS_N = [pos_N, pos_N, pos_N, angle_N, angle_N, angle_N] 
 
-    vel_N = 0
-    angV_N = 0
+    vel_N = 1
+    angV_N = 1
     Q_VEL_N = [vel_N, vel_N, vel_N, angV_N, angV_N, angV_N]
     Q_diag_N = Q_POS_N + Q_VEL_N
     Q_N = cas.diag(Q_diag_N)
